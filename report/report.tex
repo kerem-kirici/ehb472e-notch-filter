@@ -1,0 +1,142 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.8cm,top=1.4cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,graphicx,booktabs,tikz,enumitem,microtype}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{positioning,arrows.meta}
+\captionsetup{font=footnotesize,labelfont=bf,skip=2pt}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{2pt}\setlength{\parindent}{0pt}\setlength{\intextsep}{5pt}
+\pagestyle{empty}
+\newcommand{\sect}[1]{\vspace{2pt}{\large\bfseries #1}\par\vspace{1pt}}
+\newcommand{\repo}{\url{https://github.com/kerem-kirici/ehb472e-notch-filter}}
+\graphicspath{{../fig/}}
+
+\begin{document}
+\begin{center}
+{\small Istanbul Technical University -- EHB472E Digital Image Processing -- 22 December 2026}\\[1pt]
+{\Large\bfseries Week 2 Progress Report: Periodic Interference Removal}\\[1pt]
+{\small Project 12 \quad|\quad Team: Kerem Kırıcı (040220221), Seyit Savaş (040220262) \quad|\quad Python}\\[1pt]
+{\small Code: \repo{} and Supplement (listing, reproduction steps, all tables)}
+\end{center}
+\vspace{-4pt}\hrule\vspace{2pt}
+
+\sect{1. Objective and dataset}
+Unchanged from Week 1. Remove additive sinusoidal interference so that, on the held-out images with amplitude $A\ge0.10$, PSNR rises by $\ge$10\,dB, residual interference energy is RIE $\le0.10$, SSIM $\ge0.85$, detail-PSNR $\ge$40\,dB, $\ge$90\% of tones are detected with a \emph{threshold-based} number of notches $K$, and the result beats a global low-pass filter.
+Week 2 uses only the \textbf{development images} \texttt{cell}, \texttt{brick}, \texttt{coffee} (\texttt{skimage.data}, scikit-image 0.26; grayscale, centre crop, $256\times256$, $[0,1]$). The eight held-out images are not touched before Week 3.
+Interference follows proposal Eq.~(1), $g=f+\sum_k A_k\sin(2\pi(u_kx+v_ky)/N+\phi_k)$ with $\phi_k=0$. Three fixed scenarios: one \emph{on-bin} tone $(30,20)$, one \emph{off-bin} tone $(30.5,20.5)$, both $A=0.20$, and \emph{two tones} $(40,0)+(10.5,25.5)$ with $A=0.15$ each. Amplitude, frequency and padding sweeps are reported in the Supplement.
+
+\sect{2. Pipeline}
+\begin{center}
+\begin{tikzpicture}[node distance=2.0mm,
+  b/.style={draw,rounded corners=2pt,align=center,font=\scriptsize,minimum height=10mm,inner sep=2pt,fill=blue!5},
+  p/.style={font=\scriptsize\itshape,text=red!60!black,align=center},
+  a/.style={-{Stealth[length=2mm]},thick}]
+\node[b] (in) {\texttt{load}\\gray, crop,\\$256^2$, $[0,1]$};
+\node[b,right=of in] (deg) {\texttt{corrupt}\\$g=f+\sum A_k\sin$};
+\node[b,right=of deg] (fft) {\texttt{spectrum}\\$G=$ fftshift\\(FFT $g$)};
+\node[b,right=of fft] (pr) {\texttt{prominence}\\$P=L-\mathrm{med}_{31}L$\\$L=\log(1{+}|G|)$};
+\node[b,right=of pr] (det) {\texttt{detect}\\peaks $P>\tau$\\$\Rightarrow K$};
+\node[b,right=of det] (mask) {\texttt{notch\_mask}\\$H_I$ or $H_G$};
+\node[b,right=of mask] (out) {\texttt{apply\_filter}\\$\mathrm{Re}\,\mathcal F^{-1}[HG]$,\\clip; metrics};
+\foreach \s/\t in {in/deg,deg/fft,fft/pr,pr/det,det/mask,mask/out} \draw[a] (\s)--(\t);
+\node[p,below=1mm of deg] {$u_k,v_k,A_k$};
+\node[p,below=1mm of pr] {$r_{DC}=6$, $31\times31$};
+\node[p,below=1mm of det] {$\tau=3$};
+\node[p,below=1mm of mask] {$D_0$};
+\end{tikzpicture}
+\end{center}
+\vspace{-6pt}
+Box labels are the function names in \texttt{notchlib.py}. Written by us in NumPy: tone generator, direct DFT, detector, notch and low-pass masks, padding and all metrics except SSIM. External: \texttt{numpy.fft}, SciPy's median and maximum filters (inside the detector), scikit-image (loading, resizing, SSIM).
+
+\sect{3. Core operation implemented by us: peak detection and the Gaussian notch}
+\begin{equation}
+P(u,v)=L(u,v)-\operatorname*{med}_{31\times31}L,\quad L=\log\!\big(1+|G|\big);\qquad
+H_G(u,v)=\prod_{k=1}^{K}\Big[1-e^{-D_k^2/(2D_0^2)}\Big]\Big[1-e^{-D_{-k}^2/(2D_0^2)}\Big]
+\end{equation}
+$H_G$ is proposal Eq.~(3); $D_{\pm k}$ is the distance from bin $(u,v)$ to peak $k$ and to its mirror. The code computes it in five steps.
+\begin{enumerate}
+\item \textbf{Centre the spectrum} (\texttt{spectrum}). \texttt{fftshift} moves DC to bin $(128,128)$, so a tone $(u,v)$ sits at row $128+v$, column $128+u$, and its mirror at $256-$ those values. $D$ then becomes a plain Euclidean distance.
+\item \textbf{Prominence} (\texttt{prominence}). A tone is a spike, while the image spectrum is a smooth background that falls by orders of magnitude from DC outwards. Subtracting the local $31\times31$ median of $L$ removes that trend, so one threshold works at every radius. Bins within $r_{DC}=6$ of DC are set to 0.
+\item \textbf{Threshold-based $K$} (\texttt{detect}). Keep $3\times3$ local maxima of $P$. Repeatedly take the largest one and stop when it is $\le\tau$. After each accepted peak $p$, zero a $9\times9$ square around $p$ and around its mirror $2c-p$ (a real image has a Hermitian-symmetric spectrum). $K$ is the number of accepted peaks. Threshold $\tau=3.0$ was chosen on the dev set. On the \emph{clean} images the largest prominence is 1.65 (\texttt{cell}), 2.75 (\texttt{brick} texture) and 1.79 (\texttt{coffee}), so no peaks are found. Mid- and high-frequency tones at $A=0.10$ reach $P\ge3.1$.
+\item \textbf{Mask} (\texttt{notch\_mask}). Start from $H=1$. For every peak and its mirror, form the distance grid $D=\sqrt{(y-p_r)^2+(x-p_c)^2}$ and multiply $H$ by $1-\exp(-D^2/2D_0^2)$. The ideal mask multiplies by $[D>D_0]$ instead.
+\item \textbf{Restore} (\texttt{apply\_filter}). $\hat f=\mathrm{Re}\,\mathcal F^{-1}[H\,G]$, then clip to $[0,1]$. Because this is linear, before clipping $\hat f-f=\mathcal F^{-1}[(H-1)F]+\mathcal F^{-1}[H(G-F)]$: detail loss plus residual interference (Fig.~\ref{fig:stages}e,f).
+\end{enumerate}
+\textbf{Checks.} Our direct DFT ($G=W_M\,g\,W_N$, $W_M[u,x]=e^{-j2\pi ux/M}$) matches \texttt{numpy.fft.fft2} to $4.6\times10^{-13}$ (relative $1.8\times10^{-15}$) on a $32\times32$ crop of \texttt{cell}. A $16\times16$ tone $(3,2)$ with $A=0.5$ has exactly two non-zero bins, $\mp64j=\mp jAMN/2$, which confirms the impulse-pair formula and its sign in the proposal. With $K$ fixed to the true count, the module reproduces the Week 1 tables. The one exception is off-bin tones: four neighbouring bins are equally strong, and the new detector picks a different one, which changes PSNR by $\le$0.05\,dB and detail-PSNR by up to 0.34\,dB (Suppl.\ S2.2).
+
+\newpage
+\sect{4. Intermediate results}
+\begin{figure}[h]
+\centering\includegraphics{stages.pdf}
+\caption{\label{fig:stages}Key stages on dev image \texttt{coffee}, two tones, Gaussian notch $D_0=5$ (restored output: Fig.~\ref{fig:compare}, bottom row). (b, c)~The detected peaks (two mirror pairs, $K=2$) are circled; in (c) they stand out from the image's own radial streaks. (e)~Detail loss $\mathcal F^{-1}[(H-1)F]$ is small and sits on the cup rim and spoon, where image energy overlaps the notches (RMS 0.012). (f)~The residual interference $\mathcal F^{-1}[H(G-F)]$, RMS 0.026, dominates the error. It sits at the image border and comes from off-bin leakage.}
+\end{figure}
+\vspace{-10pt}
+\sect{5. Two approaches: ideal vs.\ Gaussian notch}
+\begin{figure}[h]
+\centering\includegraphics{compare.pdf}
+\caption{\label{fig:compare}All dev images, two tones, $D_0=5$, threshold-based $K$. Columns 1--4: same gray scale $[0,1]$, titles give PSNR and SSIM. Error maps $\hat f-f$ at $\pm0.05$ (border saturates). Low-pass blurs \texttt{brick} and \texttt{coffee}. The ideal notch leaves a ripple over the whole interior (ringing); the Gaussian interior is nearly clean on \texttt{cell}. On \texttt{brick} both remove vertical texture (Sec.~7).}
+\end{figure}
+\vspace{-8pt}
+\begin{center}\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l cccc cccc}
+\toprule
+ & \multicolumn{4}{c}{1 off-bin tone, $A=0.20$ (input 17.2\,dB)} & \multicolumn{4}{c}{2 tones, $A=0.15$ (input 16.8\,dB)}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Method (dev mean, $D_0=5$) & gain\,dB & SSIM & RIE & detail\,dB & gain\,dB & SSIM & RIE & detail\,dB\\
+\midrule
+Low-pass, best $\sigma$ (20 / 10) & 8.74 & 0.570 & 0.036 & 29.5 & 8.70 & 0.665 & 0.001 & 25.6\\
+Ideal notch, detected & 10.68 & 0.821 & 0.082 & 49.6 & 12.61 & 0.827 & 0.041 & 40.2\\
+\textbf{Gaussian notch, detected} & \textbf{11.99} & \textbf{0.913} & \textbf{0.061} & \textbf{49.8} & \textbf{13.69} & \textbf{0.882} & \textbf{0.030} & \textbf{40.2}\\
+Gaussian notch, true frequencies & 12.07 & 0.916 & 0.059 & 49.6 & 13.73 & 0.884 & 0.030 & 40.0\\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{-2pt}
+\textbf{Which better meets the objective?} The Gaussian notch. With two tones it beats the ideal notch by 0.96--1.29\,dB on every dev image and is the only detected-peak method passing all four criteria on the dev mean (ideal: SSIM 0.827). On-bin the two are equivalent (49.35 vs.\ 49.30\,dB; ideal slightly better on \texttt{cell} and \texttt{brick}). Notches at the \emph{true} frequencies gain only 0.05--0.08\,dB, so detection is not the bottleneck. Low-pass removes the tones (RIE 0.001) but costs detail (25.6\,dB); yet on the smooth \texttt{cell} it reaches 33.5\,dB, more than either notch (30.3/31.6\,dB), so ``better than low-pass'' holds on the mean, not on every image.
+
+\newpage
+\sect{6. Three settings of one parameter: notch radius $D_0$}
+\begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+\includegraphics{d0.pdf}
+\captionof{figure}{\label{fig:d0}\texttt{coffee}, two tones, Gaussian notch; only $D_0$ changes. Error scale $\pm0.15$.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
+\footnotesize\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{l ccccc}
+\toprule
+Gaussian, dev mean & gain & SSIM & RIE & detail & criteria\\
+\midrule
+1 off-bin, $D_0=3$ & 9.71 & 0.837 & 0.104 & 54.0 & 1/4\\
+1 off-bin, $\mathbf{D_0=5}$ & 11.99 & 0.913 & 0.061 & 49.8 & \textbf{4/4}\\
+1 off-bin, $D_0=8$ & 13.83 & 0.947 & 0.037 & 45.3 & 4/4\\
+\midrule
+2 tones, $D_0=3$ & 12.22 & 0.848 & 0.052 & 44.3 & 3/4\\
+2 tones, $\mathbf{D_0=5}$ & 13.69 & 0.882 & 0.030 & 40.2 & \textbf{4/4}\\
+2 tones, $D_0=8$ & 13.72 & 0.881 & 0.019 & 35.7 & 3/4\\
+\bottomrule
+\end{tabular}\par\vspace{3pt}
+\normalsize
+A larger $D_0$ catches more leaked energy (RIE falls) but removes more image content (detail falls): in Fig.~\ref{fig:d0} the border stripes fade while errors on the cup rim grow. \textbf{Preferred: $D_0=5$.} It is the only value that passes all criteria for both scenarios. $D_0=3$ fails SSIM in both scenarios (and gain and RIE for one tone), and $D_0=8$ adds only 0.03\,dB for two tones while losing 4.5\,dB of detail.
+\end{minipage}
+
+\vspace{3pt}
+\textbf{Honest margin.} Two-tone detail-PSNR passes only on the mean (40.2\,dB); per image it is 50.2, 32.0 and 38.4\,dB (\texttt{cell}, \texttt{brick}, \texttt{coffee}), and \texttt{brick} also misses SSIM (0.816). (Week 1: 39.9\,dB, a fail; the change is the tie-break of Sec.~3.)
+\textbf{Detection} (threshold-based $K$; 9 off-bin tones from low to high frequency plus the two-tone case, all dev images): 85\%, 94\% and 100\% at $A=0.05$, 0.10, 0.20; no peaks on clean images. All extra peaks (1/6/10) lie on the leakage ridge of an axis-aligned off-bin tone, i.e.\ on interference. The Week 1 miss on \texttt{coffee} at $A=0.05$ is fixed: +9.3 instead of $-17.4$\,dB.
+
+\sect{7. Failures: where they first appear, likely cause, Week 3 test}
+\begin{figure}[h]
+\centering\includegraphics{failure.pdf}
+\caption{\label{fig:failure}\texttt{brick} before any interference. (b) Its own spectrum has a bright horizontal band (vertical mortar lines), and the $(40,0)$ notch sits on it. (c, d) Detail removed by each notch alone, Gaussian, $D_0=5$.}
+\end{figure}
+\vspace{-8pt}
+\begin{enumerate}
+\item \textbf{Border leakage} (Fig.~\ref{fig:stages}f). First appears at the \emph{DFT} stage, not at detection (true-frequency notches do no better). Cause: an off-bin tone has no whole number of periods, so its periodic extension jumps at the borders and the impulse spreads over many bins; 81\% of the squared error lies in a 16-px border band (23\% of the area). Zero padding to $512^2$ is a partial fix: off-bin gain 12.0$\to$17.4\,dB, but on-bin gain 32.2$\to$17.6\,dB, since every padded tone is truncated. \textit{Week 3 test:} pad only for peaks classified as off-bin from their neighbouring bins, vs.\ subtracting a sinusoid fitted at sub-bin frequency.
+\item \textbf{Texture at a notch} (Fig.~\ref{fig:failure}). First appears at the \emph{mask} stage, measurable on the clean image: the $(40,0)$ notch alone gives 32.5\,dB detail-PSNR on \texttt{brick} vs.\ 56.2 on \texttt{cell}. Cause: the texture's own periodic energy shares the tone's frequency, so no frequency-domain filter can separate them. \textit{Week 3 test:} per-notch detail-PSNR on the textured held-out \texttt{grass} and \texttt{gravel}.
+\item \textbf{Low-frequency tones} first fail at \emph{detection}: at $A=0.10$ two of three radius-12 tones are missed on \texttt{coffee} (steep background near DC keeps $P<\tau$). Even when found ($A=0.20$), their notches cut image content (detail-PSNR 27.0--28.4\,dB). \textit{Week 3 test:} radius sweep for the lowest usable frequency.
+\end{enumerate}
+\textbf{Week 3:} freeze Gaussian, $D_0=5$, $\tau=3$; evaluate all variants once on the eight held-out images.
+
+{\footnotesize\textbf{Credits.} Images: \texttt{skimage.data} (licenses: Week 1 Supplement). Code: NumPy, SciPy, scikit-image, Matplotlib. Gonzalez \& Woods, \emph{Digital Image Processing}, 4th ed., 2018. \textit{AI assistance:} Claude (Anthropic) helped plan, write and check the code and this report; we reviewed and ran everything.}
+\end{document}

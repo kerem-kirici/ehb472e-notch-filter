@@ -1,0 +1,144 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.8cm,top=1.4cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,graphicx,booktabs,caption,enumitem,microtype}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=footnotesize,labelfont=bf,skip=2pt}
+\setlist{nosep,leftmargin=*}
+\pagestyle{plain}\setlength{\parindent}{0pt}\setlength{\parskip}{3pt}
+\newcommand{\repo}{\url{https://github.com/kerem-kirici/ehb472e-notch-filter}}
+\newcommand{\codepage}[2]{\clearpage{\large\bfseries #1}\par\vspace{2pt}\includegraphics[scale=0.352]{code_img/#2.png}}
+\begin{document}
+\begin{center}{\Large\bfseries Supplement -- Periodic Interference Removal (Week 2)}\\[2pt]
+{\small EHB472E \quad|\quad Kerem Kırıcı (040220221), Seyit Savaş (040220262) \quad|\quad Project 12}\end{center}
+
+The upload accepts only PDF/Word, so the source code is given as a repository, \repo, and as page images of every file (S3). Every number in the report and here is printed by \texttt{experiments.py} or \texttt{figures.py}, which also draws every figure.
+
+\section*{S1. How to reproduce}
+\begin{enumerate}
+\item \texttt{git clone} the repository (folders \texttt{code/}, \texttt{fig/}, \texttt{stages/}, \texttt{results/}; \texttt{README.md}, \texttt{requirements.txt}).
+\item \texttt{python3 -m pip install -r requirements.txt} (tested: Python 3.13, NumPy 2.5.3, SciPy 1.18.1, scikit-image 0.26.0, Matplotlib 3.11.2).
+\item Run from the \texttt{code} folder (all paths are relative to it):\\
+\texttt{python3 experiments.py | tee ../results/results.txt} \quad (tables, sections A--I, about 2 min)\\
+\texttt{python3 figures.py | tee ../results/figures\_log.txt} \quad (\texttt{fig/*.pdf} and 39 stage images in \texttt{stages/})
+\end{enumerate}
+The images ship with scikit-image (no download). The only random numbers are in the DFT check (seed 0). Only \texttt{cell}, \texttt{brick} and \texttt{coffee} are evaluated; no Week 2 script uses the held-out list \texttt{notchlib.TEST}. Saved stages per image: clean, corrupted, log-spectrum, prominence, and mask, output and error for low-pass, ideal and Gaussian.
+
+\textbf{Credits.} Images: scikit-image \texttt{skimage.data} (licenses listed in the Week 1 Supplement S1). External code: NumPy (FFT), SciPy (\texttt{median\_filter}, \texttt{maximum\_filter}), scikit-image (loading, resize, SSIM), Matplotlib, Pygments (rendering S3). AI assistance: Claude (Anthropic) helped plan, write and check the code and both documents; the team reviewed and ran everything.
+
+\section*{S2. Additional results (development set)}
+\textbf{S2.1 DFT check} (section A). Max $|$direct DFT $-$ \texttt{numpy.fft.fft2}$|$: random $16\times16$ (seed 0) $1.52\times10^{-13}$; \texttt{cell} crop $32\times32$ $4.56\times10^{-13}$; random $12\times20$ (non-square) $1.44\times10^{-13}$, all with relative error $\approx10^{-15}$. The $16\times16$ tone $(u,v,A)=(3,2,0.5)$ has non-zero bins only at $(v,u)=(2,3)$ and its mirror $(14,13)$, with values $-64j$ and $+64j$.
+
+\textbf{S2.2 Week 1 vs.\ Week 2 detector} (section J; same filters, dev mean). PSNR / detail-PSNR change when the Week 1 detector (largest raw peaks, oracle $K$) is replaced by the prominence detector: off-bin, $D_0=3$, ideal $-0.007$ / $-0.306$\,dB, Gaussian $+0.006$ / $+0.146$\,dB; two tones, Gaussian, $D_0=3$ $+0.008$ / $+0.169$\,dB and $D_0=5$ $+0.043$ / $+0.344$\,dB (39.876 $\to$ 40.220\,dB). Both detectors find every tone; only the choice among four equally strong off-bin bins differs.
+
+\textbf{S2.3 Choosing the threshold $\tau$} (section B). Largest prominences of the clean images: \texttt{cell} 1.65, \texttt{brick} 2.75, \texttt{coffee} 1.79. Prominence of the injected tones (\texttt{cell} / \texttt{brick} / \texttt{coffee}):
+\begin{center}\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcc}
+\toprule
+Tone $(u,v)$ & $A=0.05$ & $A=0.10$\\
+\midrule
+on-bin $(30,20)$ & 5.5 / 4.9 / 3.9 & 6.2 / 5.6 / 4.6\\
+off-bin $(30.5,20.5)$ & 4.2 / 3.8 / 3.1 & 4.6 / 4.3 / 3.7\\
+two tones $(40,0)$, $(10.5,25.5)$ & 5.8, 3.8 / 3.7, 3.1 / 4.2, 2.5 & 6.4, 4.3 / 4.4, 3.7 / 4.9, 3.1\\
+low $(8.5,6.5)$ & 2.9 / 2.7 / 2.1 & 3.4 / 3.3 / 2.6\\
+high $(90.5,60.5)$ & 5.0 / 4.8 / 4.3 & 5.1 / 5.0 / 4.8\\
+\bottomrule
+\end{tabular}\end{center}
+$\tau=3.0$ lies above every clean-image peak and below every mid- and high-frequency tone at $A=0.10$. Only low-frequency tones fall below it.
+
+\textbf{S2.4 Per-image comparison}, $D_0=5$, threshold-based $K$ (section C). PSNR in dB, order \texttt{cell} / \texttt{brick} / \texttt{coffee}.
+\begin{center}\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Method & 1 on-bin tone & 1 off-bin tone & 2 tones\\
+\midrule
+corrupted input & 17.08 / 16.99 / 17.52 & 17.08 / 16.99 / 17.54 & 16.70 / 16.48 / 17.13\\
+low-pass (best $\sigma$: 20, 20, 10) & 30.55 / 23.11 / 23.77 & 30.81 / 23.14 / 23.89 & 33.53 / 21.44 / 21.44\\
+ideal notch & 54.87 / 52.24 / 40.79 & 27.84 / 27.84 / 27.97 & 30.31 / 27.86 / 29.98\\
+Gaussian notch & 54.83 / 51.97 / 41.26 & 29.15 / 29.16 / 29.28 & 31.60 / 28.82 / 30.96\\
+Gaussian, true frequencies & 54.83 / 51.97 / 41.26 & 29.24 / 29.25 / 29.34 & 31.68 / 28.84 / 30.98\\
+\bottomrule
+\end{tabular}\end{center}
+Low-pass: best dev-mean $\sigma$ of $\{10,20,30,40,60\}$ (favours the baseline). Detection 3/3, 3/3, 6/6.
+
+\textbf{S2.5 $D_0$ sweep, per image} (section D; \texttt{cell} / \texttt{brick} / \texttt{coffee}).
+\begin{center}\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llccc c}
+\toprule
+ & & \multicolumn{3}{c}{Gaussian notch, per image} & Ideal notch, mean\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-6}
+Scenario & $D_0$ & gain (dB) & SSIM & detail (dB) & gain / SSIM / RIE / detail\\
+\midrule
+1 off-bin & 3 & 9.71 / 9.81 / 9.60 & 0.780 / 0.875 / 0.855 & 59.1 / 57.5 / 45.3 & 8.43 / 0.719 / 0.139 / 53.5\\
+ & 5 & 12.07 / 12.17 / 11.74 & 0.883 / 0.937 / 0.918 & 55.3 / 52.5 / 41.7 & 10.68 / 0.821 / 0.082 / 49.6\\
+ & 8 & 14.15 / 14.17 / 13.19 & 0.932 / 0.964 / 0.945 & 51.2 / 46.5 / 38.1 & 12.58 / 0.882 / 0.051 / 46.1\\
+\midrule
+2 tones & 3 & 12.58 / 11.90 / 12.18 & 0.824 / 0.836 / 0.883 & 54.2 / 35.6 / 43.0 & 11.04 / 0.772 / 0.070 / 44.0\\
+ & 5 & 14.90 / 12.34 / 13.83 & 0.905 / 0.816 / 0.926 & 50.2 / 32.0 / 38.4 & 12.61 / 0.827 / 0.041 / 40.2\\
+ & 8 & 16.78 / 11.05 / 13.33 & 0.941 / 0.770 / 0.932 & 45.2 / 28.7 / 33.1 & 13.19 / 0.833 / 0.025 / 36.6\\
+\bottomrule
+\end{tabular}\end{center}
+RIE is image-independent when the same peaks are found (it is computed on $g-f$ alone).
+
+\textbf{S2.6 Amplitude} (section E; Gaussian, threshold-based $K$; mean gain in dB, per-image gains in brackets).
+\begin{center}\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{1 off-bin tone $(30.5,20.5)$} & \multicolumn{2}{c}{2 tones $(40,0)+(10.5,25.5)$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$A$ & $D_0=3$ & $D_0=5$ & $D_0=3$ & $D_0=5$\\
+\midrule
+0.05 & 9.50, det.\ 3/3 & 11.07 (11.97/11.90/9.33) & 7.80, det.\ 5/6 & 7.62 (14.64/5.47/2.76)\\
+0.10 & 9.71, det.\ 3/3 & 11.80 (12.09/12.12/11.20) & 11.90, det.\ 6/6 & 12.74 (14.98/10.29/12.94)\\
+0.20 & 9.71, det.\ 3/3 & 11.99 (12.07/12.17/11.74) & 12.16, det.\ 6/6 & 13.94 (14.46/13.34/14.04)\\
+\bottomrule
+\end{tabular}\end{center}
+At $A=0.05$, two tones: $(10.5,25.5)$ is missed on \texttt{coffee} (prominence 2.5). Week 1 (raw peaks, $K$ known) lost the off-bin tone on \texttt{coffee} at $A=0.05$: $-17.4$\,dB at $D_0=5$.
+
+\textbf{S2.7 Frequency radius and orientation} (section F; one off-bin tone, $A=0.20$, Gaussian, $D_0=5$; detection 3/3 everywhere). Each cell lists 0$^\circ$ / 45$^\circ$ / 90$^\circ$. Tones: $(12.5,0)$, $(8.5,8.5)$, $(0,12.5)$; $(36.5,0)$, $(25.5,25.5)$, $(0,36.5)$; $(90.5,0)$, $(64.5,64.5)$, $(0,90.5)$.
+\begin{center}\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Radius & gain (dB) & SSIM & RIE & detail-PSNR (dB)\\
+\midrule
+12 & 10.45 / 7.97 / 9.21 & 0.902 / 0.906 / 0.930 & 0.023 / 0.061 / 0.021 & 28.4 / 27.7 / 27.0\\
+36 & 13.96 / 12.01 / 15.18 & 0.908 / 0.914 / 0.946 & 0.029 / 0.061 / 0.027 & 43.4 / 49.6 / 43.9\\
+90 & 15.73 / 12.10 / 16.23 & 0.958 / 0.917 / 0.957 & 0.026 / 0.061 / 0.024 & 56.9 / 71.1 / 56.4\\
+\bottomrule
+\end{tabular}\end{center}
+Diagonal tones leak in two directions (RIE 0.061). Near DC the notches remove image content (detail $<30$\,dB at radius 12).
+
+\textbf{S2.8 Detection with threshold-based $K$} (section I; 9 tones of S2.7 plus the two-tone case on 3 images = 33 tones per amplitude). $A=0.05$: 28/33 (85\%); $A=0.10$: 31/33 (94\%); $A=0.20$: 33/33 (100\%). Clean images: 0 peaks. Extra peaks: 1, 6 and 10, all in the same row or column as an axis-aligned off-bin tone, i.e.\ on its leakage ridge. Misses at $A=0.10$: \texttt{coffee} $(8.5,8.5)$ and $(0,12.5)$.
+
+\textbf{S2.9 Padding} (section G; Gaussian, $D_0=5$, mean gain in dB, per image in brackets). Detection uses the unpadded spectrum, and the notch is mapped to the $512^2$ grid with the same radius in cycles/pixel.
+\begin{center}\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Padding & 1 on-bin tone & 1 off-bin tone & 2 tones\\
+\midrule
+none & 32.16 (37.75/34.98/23.74) & 11.99 (12.07/12.17/11.74) & 13.69 (14.90/12.34/13.83)\\
+mirror to $512^2$ & 17.57 (17.91/17.93/16.88) & 17.37 (17.72/17.80/16.60) & 15.07 (16.73/13.17/15.32)\\
+zero to $512^2$ & 17.62 (18.00/17.99/16.87) & 17.39 (17.72/17.77/16.68) & 15.73 (17.67/13.59/15.93)\\
+\bottomrule
+\end{tabular}\end{center}
+At $D_0=3$ the pattern is the same: off-bin 9.71 $\to$ 14.95\,dB (zero), on-bin 36.49 $\to$ 15.58\,dB.
+
+\textbf{S2.10 Where the error is} (section H; two tones, $D_0=5$). Band share = fraction of the squared error inside the 16-px border band, which covers 23\% of the area.
+\begin{center}\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lccccc}
+\toprule
+Method & band share & RMS band & RMS interior & RMS detail loss & RMS residual\\
+\midrule
+ideal notch & 74\% & 0.060 & 0.020 & 0.0138 & 0.0304\\
+Gaussian notch & 81\% & 0.055 & 0.014 & 0.0134 & 0.0261\\
+Gaussian, mirror padding & 76\% & 0.045 & 0.014 & 0.0133 & 0.0210\\
+Gaussian, true frequencies & 80\% & 0.055 & 0.014 & 0.0136 & 0.0258\\
+\bottomrule
+\end{tabular}\end{center}
+Residual interference is 1.6--2.2 times the detail loss for every method: the remaining error is mainly leakage.
+
+\clearpage
+\section*{S3. Source code (page images, line-numbered)}
+The repository holds the same files as text. \texttt{notchlib.py} is the pipeline, \texttt{experiments.py} prints all numbers and \texttt{figures.py} draws all figures.\par
+\input{code_pages}
+\end{document}

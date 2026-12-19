@@ -1,0 +1,5 @@
+stages (coffee, 2 tones, Gaussian D0=5): in 17.13 out 30.96, peaks [(128, 88), (102, 117)], RMS detail 0.0120, RMS residual 0.0261
+cell   detail-PSNR Gaussian D0=5: (40,0) alone 56.2 | (10.5,25.5) alone 51.5
+brick  detail-PSNR Gaussian D0=5: (40,0) alone 32.5 | (10.5,25.5) alone 41.7
+coffee detail-PSNR Gaussian D0=5: (40,0) alone 44.6 | (10.5,25.5) alone 39.7
+figures written to ../fig, stages written to ../stages

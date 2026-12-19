@@ -1,0 +1,131 @@
+DEV images: cell, brick, coffee | N = 256 | detector: r_DC 6, nbhd 4, w_bg 31, tau 3.0, K_max 8
+
+== A. numpy.fft vs direct DFT ==
+random 16x16 (seed 0)      max|diff| 1.52e-13  relative 1.11e-15
+cell crop 32x32            max|diff| 4.56e-13  relative 1.77e-15
+random 12x20 (non-square)  max|diff| 1.44e-13  relative 1.15e-15
+tone (u,v,A)=(3,2,0.5) on 16x16: non-zero bins (v,u) = [(np.int64(2), np.int64(3)), (np.int64(14), np.int64(13))]
+  G at (v,u)=(2,3): (-0-64j)   G at (-2,-3): (-0+64j)   expected -+ j A MN/2 = -+ j 64.0
+
+== B. threshold for K: prominence = log(1+|G|) - median_31(log(1+|G|)) ==
+clean cell   largest prominences: 1.65 1.63 1.60
+clean brick  largest prominences: 2.75 2.38 2.31
+clean coffee largest prominences: 1.79 1.65 1.64
+A=0.05 on (30,20)               tone prominence cell/brick/coffee: 5.5 / 4.9 / 3.9
+A=0.05 off (30.5,20.5)          tone prominence cell/brick/coffee: 4.2 / 3.8 / 3.1
+A=0.05 two (40,0)+(10.5,25.5)   tone prominence cell/brick/coffee: 5.8,3.8 / 3.7,3.1 / 4.2,2.5
+A=0.05 low (8.5,6.5)            tone prominence cell/brick/coffee: 2.9 / 2.7 / 2.1
+A=0.05 high (90.5,60.5)         tone prominence cell/brick/coffee: 5.0 / 4.8 / 4.3
+A=0.10 on (30,20)               tone prominence cell/brick/coffee: 6.2 / 5.6 / 4.6
+A=0.10 off (30.5,20.5)          tone prominence cell/brick/coffee: 4.6 / 4.3 / 3.7
+A=0.10 two (40,0)+(10.5,25.5)   tone prominence cell/brick/coffee: 6.4,4.3 / 4.4,3.7 / 4.9,3.1
+A=0.10 low (8.5,6.5)            tone prominence cell/brick/coffee: 3.4 / 3.3 / 2.6
+A=0.10 high (90.5,60.5)         tone prominence cell/brick/coffee: 5.1 / 5.0 / 4.8
+
+== C. Baselines and the two approaches, D0 = 5, threshold-based K, no padding ==
+-- 1 tone on-bin | corrupted PSNR 17.08 16.99 17.52 (mean 17.20)
+   low-pass sigma sweep, mean PSNR: 10:25.55 20:25.81 30:22.19 40:20.21 60:18.60 -> best sigma 20
+   low-pass (best)  PSNR 25.81  gain 8.6125  ssim 0.5521  rie 0.0388  dpsnr 29.4762  crit nYnn | per-image PSNR 30.55 23.11 23.77 | SSIM 0.572 0.507 0.578 | det 0 0 0
+   ideal            PSNR 49.30  gain 32.1038  ssim 0.9924  rie 0.0000  dpsnr 49.3002  crit YYYY | per-image PSNR 54.87 52.24 40.79 | SSIM 0.998 0.998 0.982 | det 1 1 1
+   gauss            PSNR 49.35  gain 32.1551  ssim 0.9954  rie 0.0000  dpsnr 49.3515  crit YYYY | per-image PSNR 54.83 51.97 41.26 | SSIM 0.998 0.998 0.990 | det 1 1 1
+   ideal_true       PSNR 49.30  gain 32.1038  ssim 0.9924  rie 0.0000  dpsnr 49.3002  crit YYYY | per-image PSNR 54.87 52.24 40.79 | SSIM 0.998 0.998 0.982 | det 0 0 0
+   gauss_true       PSNR 49.35  gain 32.1551  ssim 0.9954  rie 0.0000  dpsnr 49.3515  crit YYYY | per-image PSNR 54.83 51.97 41.26 | SSIM 0.998 0.998 0.990 | det 0 0 0
+-- 1 tone off-bin | corrupted PSNR 17.08 16.99 17.54 (mean 17.20)
+   low-pass sigma sweep, mean PSNR: 10:25.55 20:25.95 30:22.41 40:20.38 60:18.70 -> best sigma 20
+   low-pass (best)  PSNR 25.95  gain 8.7442  ssim 0.5699  rie 0.0362  dpsnr 29.4762  crit nYnn | per-image PSNR 30.81 23.14 23.89 | SSIM 0.596 0.517 0.597 | det 0 0 0
+   ideal            PSNR 27.88  gain 10.6808  ssim 0.8214  rie 0.0820  dpsnr 49.5972  crit YYnY | per-image PSNR 27.84 27.84 27.97 | SSIM 0.759 0.871 0.834 | det 1 1 1
+   gauss            PSNR 29.19  gain 11.9926  ssim 0.9126  rie 0.0606  dpsnr 49.8034  crit YYYY | per-image PSNR 29.15 29.16 29.28 | SSIM 0.883 0.937 0.918 | det 1 1 1
+   ideal_true       PSNR 27.98  gain 10.7782  ssim 0.8222  rie 0.0801  dpsnr 49.5654  crit YYnY | per-image PSNR 27.94 27.94 28.06 | SSIM 0.757 0.871 0.838 | det 0 0 0
+   gauss_true       PSNR 29.28  gain 12.0744  ssim 0.9155  rie 0.0594  dpsnr 49.5709  crit YYYY | per-image PSNR 29.24 29.25 29.34 | SSIM 0.887 0.939 0.920 | det 0 0 0
+-- 2 tones | corrupted PSNR 16.70 16.48 17.13 (mean 16.77)
+   low-pass sigma sweep, mean PSNR: 10:25.47 20:23.98 30:21.01 40:19.38 60:18.00 -> best sigma 10
+   low-pass (best)  PSNR 25.47  gain 8.7020  ssim 0.6651  rie 0.0009  dpsnr 25.5507  crit nYnn | per-image PSNR 33.53 21.44 21.44 | SSIM 0.899 0.458 0.638 | det 0 0 0
+   ideal            PSNR 29.38  gain 12.6126  ssim 0.8274  rie 0.0410  dpsnr 40.1965  crit YYnY | per-image PSNR 30.31 27.86 29.98 | SSIM 0.826 0.782 0.874 | det 2 2 2
+   gauss            PSNR 30.46  gain 13.6896  ssim 0.8825  rie 0.0303  dpsnr 40.2201  crit YYYY | per-image PSNR 31.60 28.82 30.96 | SSIM 0.905 0.816 0.926 | det 2 2 2
+   ideal_true       PSNR 29.43  gain 12.6626  ssim 0.8277  rie 0.0401  dpsnr 39.9249  crit YYnn | per-image PSNR 30.40 27.89 30.00 | SSIM 0.826 0.783 0.874 | det 0 0 0
+   gauss_true       PSNR 30.50  gain 13.7344  ssim 0.8839  rie 0.0297  dpsnr 40.0200  crit YYYY | per-image PSNR 31.68 28.84 30.98 | SSIM 0.908 0.817 0.927 | det 0 0 0
+
+== D. One parameter: D0 in {3,5,8} (threshold K, no padding) ==
+1 tone off-bin  ideal D0=3  PSNR 25.63  gain 8.4293  ssim 0.7195  rie 0.1395  dpsnr 53.5006  crit nnnY | per-image gain 8.46 8.55 8.28 | SSIM 0.626 0.791 0.741 | detail 58.4 57.4 44.7 | RIE 0.139 0.139 0.139
+1 tone off-bin  ideal D0=5  PSNR 27.88  gain 10.6808  ssim 0.8214  rie 0.0820  dpsnr 49.5972  crit YYnY | per-image gain 10.76 10.85 10.44 | SSIM 0.759 0.871 0.834 | detail 54.9 52.8 41.1 | RIE 0.082 0.082 0.082
+1 tone off-bin  ideal D0=8  PSNR 29.79  gain 12.5843  ssim 0.8817  rie 0.0510  dpsnr 46.0686  crit YYYY | per-image gain 12.80 12.86 12.09 | SSIM 0.839 0.916 0.890 | detail 51.6 48.3 38.3 | RIE 0.051 0.051 0.051
+1 tone off-bin  gauss D0=3  PSNR 26.91  gain 9.7054  ssim 0.8367  rie 0.1045  dpsnr 53.9764  crit nnnY | per-image gain 9.71 9.81 9.60 | SSIM 0.780 0.875 0.855 | detail 59.1 57.5 45.3 | RIE 0.104 0.104 0.104
+1 tone off-bin  gauss D0=5  PSNR 29.19  gain 11.9926  ssim 0.9126  rie 0.0606  dpsnr 49.8034  crit YYYY | per-image gain 12.07 12.17 11.74 | SSIM 0.883 0.937 0.918 | detail 55.3 52.5 41.7 | RIE 0.061 0.061 0.061
+1 tone off-bin  gauss D0=8  PSNR 31.04  gain 13.8345  ssim 0.9472  rie 0.0372  dpsnr 45.2631  crit YYYY | per-image gain 14.15 14.17 13.19 | SSIM 0.932 0.964 0.945 | detail 51.2 46.5 38.1 | RIE 0.037 0.037 0.037
+2 tones         ideal D0=3  PSNR 27.81  gain 11.0413  ssim 0.7718  rie 0.0697  dpsnr 43.9575  crit YYnY | per-image gain 11.33 10.80 10.99 | SSIM 0.715 0.792 0.808 | detail 53.6 35.2 43.1 | RIE 0.070 0.070 0.070
+2 tones         ideal D0=5  PSNR 29.38  gain 12.6126  ssim 0.8274  rie 0.0410  dpsnr 40.1965  crit YYnY | per-image gain 13.61 11.38 12.85 | SSIM 0.826 0.782 0.874 | detail 50.4 31.5 38.7 | RIE 0.041 0.041 0.041
+2 tones         ideal D0=8  PSNR 29.96  gain 13.1896  ssim 0.8327  rie 0.0255  dpsnr 36.6402  crit YYnn | per-image gain 15.55 10.53 13.48 | SSIM 0.887 0.720 0.891 | detail 46.7 28.5 34.8 | RIE 0.025 0.025 0.025
+2 tones         gauss D0=3  PSNR 28.99  gain 12.2228  ssim 0.8479  rie 0.0522  dpsnr 44.2503  crit YYnY | per-image gain 12.58 11.90 12.18 | SSIM 0.824 0.836 0.883 | detail 54.2 35.6 43.0 | RIE 0.052 0.052 0.052
+2 tones         gauss D0=5  PSNR 30.46  gain 13.6896  ssim 0.8825  rie 0.0303  dpsnr 40.2201  crit YYYY | per-image gain 14.90 12.34 13.83 | SSIM 0.905 0.816 0.926 | detail 50.2 32.0 38.4 | RIE 0.030 0.030 0.030
+2 tones         gauss D0=8  PSNR 30.49  gain 13.7202  ssim 0.8811  rie 0.0185  dpsnr 35.6732  crit YYYn | per-image gain 16.78 11.05 13.33 | SSIM 0.941 0.770 0.932 | detail 45.2 28.7 33.1 | RIE 0.019 0.019 0.019
+
+== E. Amplitude (Gaussian, threshold K) ==
+A=0.05 D0=3 off-bin  in 29.1 gain 9.50  SSIM 0.961  detected 3/3  peaks 1 1 1 | per-image gain 9.74 9.76 9.00
+A=0.05 D0=3 2 tones  in 26.1 gain 7.80  SSIM 0.849  detected 5/6  peaks 2 2 1 | per-image gain 12.67 7.89 2.83
+A=0.05 D0=5 off-bin  in 29.1 gain 11.07  SSIM 0.979  detected 3/3  peaks 1 1 1 | per-image gain 11.97 11.90 9.33
+A=0.05 D0=5 2 tones  in 26.1 gain 7.62  SSIM 0.838  detected 5/6  peaks 2 2 1 | per-image gain 14.64 5.47 2.76
+A=0.10 D0=3 off-bin  in 23.1 gain 9.71  SSIM 0.910  detected 3/3  peaks 1 1 1 | per-image gain 9.76 9.80 9.57
+A=0.10 D0=3 2 tones  in 20.2 gain 11.90  SSIM 0.887  detected 6/6  peaks 2 2 2 | per-image gain 12.72 10.98 11.99
+A=0.10 D0=5 off-bin  in 23.1 gain 11.80  SSIM 0.952  detected 3/3  peaks 1 1 1 | per-image gain 12.09 12.12 11.20
+A=0.10 D0=5 2 tones  in 20.2 gain 12.74  SSIM 0.903  detected 6/6  peaks 2 2 2 | per-image gain 14.98 10.29 12.94
+A=0.20 D0=3 off-bin  in 17.2 gain 9.71  SSIM 0.837  detected 3/3  peaks 1 1 1 | per-image gain 9.71 9.81 9.60
+A=0.20 D0=3 2 tones  in 14.5 gain 12.16  SSIM 0.816  detected 6/6  peaks 2 2 2 | per-image gain 12.12 12.25 12.11
+A=0.20 D0=5 off-bin  in 17.2 gain 11.99  SSIM 0.913  detected 3/3  peaks 1 1 1 | per-image gain 12.07 12.17 11.74
+A=0.20 D0=5 2 tones  in 14.5 gain 13.94  SSIM 0.866  detected 6/6  peaks 2 2 2 | per-image gain 14.46 13.34 14.04
+
+== F. Frequency radius x orientation (1 off-bin tone, A = 0.20, Gaussian, D0 = 5, threshold K) ==
+r=12  0 deg (u,v)=( 12.5,  0.0) gain 10.45  SSIM 0.902  RIE 0.023  detail 28.4  det 3/3 | per-image gain 13.42 8.56 9.37 | detail 32.3 25.8 27.3
+r=12 45 deg (u,v)=(  8.5,  8.5) gain 7.97  SSIM 0.906  RIE 0.061  detail 27.7  det 3/3 | per-image gain 10.07 7.38 6.46 | detail 31.4 26.1 25.5
+r=12 90 deg (u,v)=(  0.0, 12.5) gain 9.21  SSIM 0.930  RIE 0.021  detail 27.0  det 3/3 | per-image gain 13.34 9.08 5.20 | detail 32.1 26.0 22.9
+r=36  0 deg (u,v)=( 36.5,  0.0) gain 13.96  SSIM 0.908  RIE 0.029  detail 43.4  det 3/3 | per-image gain 15.26 12.14 14.47 | detail 54.6 32.0 43.5
+r=36 45 deg (u,v)=( 25.5, 25.5) gain 12.01  SSIM 0.914  RIE 0.061  detail 49.6  det 3/3 | per-image gain 12.08 12.15 11.80 | detail 54.9 52.2 41.9
+r=36 90 deg (u,v)=(  0.0, 36.5) gain 15.18  SSIM 0.946  RIE 0.027  detail 43.9  det 3/3 | per-image gain 16.67 14.45 14.41 | detail 52.9 39.1 39.5
+r=90  0 deg (u,v)=( 90.5,  0.0) gain 15.73  SSIM 0.958  RIE 0.026  detail 56.9  det 3/3 | per-image gain 15.27 15.28 16.65 | detail 70.6 50.2 50.0
+r=90 45 deg (u,v)=( 64.5, 64.5) gain 12.10  SSIM 0.917  RIE 0.061  detail 71.1  det 3/3 | per-image gain 12.08 12.17 12.03 | detail 90.2 67.8 55.4
+r=90 90 deg (u,v)=(  0.0, 90.5) gain 16.23  SSIM 0.957  RIE 0.024  detail 56.4  det 3/3 | per-image gain 15.75 17.35 15.60 | detail 67.5 52.5 49.2
+
+== G. Padding against border leakage (Gaussian, threshold K, detection on the unpadded spectrum) ==
+1 tone on-bin   D0=3 none   PSNR 53.69  gain 36.4938  ssim 0.9972  rie 0.0000  dpsnr 53.6901 | per-image gain 42.09 40.02 27.37
+1 tone on-bin   D0=3 mirror PSNR 32.67  gain 15.4768  ssim 0.9151  rie 0.0272  dpsnr 53.8391 | per-image gain 15.56 15.64 15.22
+1 tone on-bin   D0=3 zero   PSNR 32.77  gain 15.5753  ssim 0.9152  rie 0.0264  dpsnr 53.8408 | per-image gain 15.69 15.75 15.29
+1 tone on-bin   D0=5 none   PSNR 49.35  gain 32.1551  ssim 0.9954  rie 0.0000  dpsnr 49.3515 | per-image gain 37.75 34.98 23.74
+1 tone on-bin   D0=5 mirror PSNR 34.77  gain 17.5725  ssim 0.9531  rie 0.0157  dpsnr 49.6497 | per-image gain 17.91 17.93 16.88
+1 tone on-bin   D0=5 zero   PSNR 34.82  gain 17.6205  ssim 0.9530  rie 0.0154  dpsnr 49.5799 | per-image gain 18.00 17.99 16.87
+1 tone off-bin  D0=3 none   PSNR 26.91  gain 9.7054  ssim 0.8367  rie 0.1045  dpsnr 53.9764 | per-image gain 9.71 9.81 9.60
+1 tone off-bin  D0=3 mirror PSNR 32.09  gain 14.8919  ssim 0.8982  rie 0.0309  dpsnr 54.1589 | per-image gain 14.99 15.10 14.59
+1 tone off-bin  D0=3 zero   PSNR 32.16  gain 14.9538  ssim 0.8981  rie 0.0305  dpsnr 54.1506 | per-image gain 15.04 15.13 14.69
+1 tone off-bin  D0=5 none   PSNR 29.19  gain 11.9926  ssim 0.9126  rie 0.0606  dpsnr 49.8034 | per-image gain 12.07 12.17 11.74
+1 tone off-bin  D0=5 mirror PSNR 34.57  gain 17.3713  ssim 0.9499  rie 0.0164  dpsnr 50.1359 | per-image gain 17.72 17.80 16.60
+1 tone off-bin  D0=5 zero   PSNR 34.59  gain 17.3882  ssim 0.9496  rie 0.0163  dpsnr 50.0342 | per-image gain 17.72 17.77 16.68
+2 tones         D0=3 none   PSNR 28.99  gain 12.2228  ssim 0.8479  rie 0.0522  dpsnr 44.2503 | per-image gain 12.58 11.90 12.18
+2 tones         D0=3 mirror PSNR 30.54  gain 13.7692  ssim 0.8741  rie 0.0349  dpsnr 44.4290 | per-image gain 14.32 13.26 13.72
+2 tones         D0=3 zero   PSNR 31.33  gain 14.5555  ssim 0.8768  rie 0.0284  dpsnr 44.4674 | per-image gain 15.22 13.90 14.55
+2 tones         D0=5 none   PSNR 30.46  gain 13.6896  ssim 0.8825  rie 0.0303  dpsnr 40.2201 | per-image gain 14.90 12.34 13.83
+2 tones         D0=5 mirror PSNR 31.84  gain 15.0731  ssim 0.8972  rie 0.0196  dpsnr 40.4141 | per-image gain 16.73 13.17 15.32
+2 tones         D0=5 zero   PSNR 32.50  gain 15.7323  ssim 0.8989  rie 0.0158  dpsnr 40.4259 | per-image gain 17.67 13.59 15.93
+
+== H. Where the error is: 16-px border band vs interior (2 tones, threshold K) ==
+band = 23% of the area
+ideal      D0=5 none   band share 74% | RMS band 0.060 interior 0.020 | RMS detail-loss 0.0138 residual-interf 0.0304 | ratio 2.20
+gauss      D0=5 none   band share 81% | RMS band 0.055 interior 0.014 | RMS detail-loss 0.0134 residual-interf 0.0261 | ratio 1.95
+gauss      D0=5 mirror band share 76% | RMS band 0.045 interior 0.014 | RMS detail-loss 0.0133 residual-interf 0.0210 | ratio 1.59
+gauss_true D0=5 none   band share 80% | RMS band 0.055 interior 0.014 | RMS detail-loss 0.0136 residual-interf 0.0258 | ratio 1.89
+
+== I. Detection with threshold-based K: 9 single off-bin tones (section F grid) + 2-tone case, all DEV images ==
+clean DEV images, peaks found: cell 0 brick 0 coffee 0
+A=0.05 detected 28/33 = 85% | extra peaks 1, of which on a tone leakage ridge 1 | missed: coffee [(12.5, 0)]; brick [(8.5, 8.5)]; coffee [(8.5, 8.5)]; coffee [(0, 12.5)]; coffee [(40, 0), (10.5, 25.5)]
+A=0.10 detected 31/33 = 94% | extra peaks 6, of which on a tone leakage ridge 6 | missed: coffee [(8.5, 8.5)]; coffee [(0, 12.5)]
+A=0.20 detected 33/33 = 100% | extra peaks 10, of which on a tone leakage ridge 10 | missed: -
+
+== J. Differences quoted in the report (computed here, not by hand) ==
+1 tone on-bin  D0=5 Gaussian - ideal PSNR per image: -0.04 -0.27 +0.47
+2 tones        D0=5 Gaussian - ideal PSNR per image: +1.29 +0.96 +0.98
+1 tone off-bin true-frequency minus detected mean gain: +0.082 dB
+2 tones        true-frequency minus detected mean gain: +0.045 dB
+2 tones Gaussian D0=8 vs 5: gain +0.031 dB, detail-PSNR -4.547 dB
+Week 1 detector (raw log|G|, oracle K) vs Week 2 detector (prominence, threshold K):
+  1 tone off-bin D0=3 ideal PSNR 25.639 -> 25.631 (-0.007) | detail-PSNR 53.807 -> 53.501 (-0.306)
+  1 tone off-bin D0=3 gauss PSNR 26.902 -> 26.907 (+0.006) | detail-PSNR 53.831 -> 53.976 (+0.146)
+  2 tones        D0=3 ideal PSNR 27.810 -> 27.811 (+0.001) | detail-PSNR 43.775 -> 43.958 (+0.183)
+  2 tones        D0=3 gauss PSNR 28.985 -> 28.992 (+0.008) | detail-PSNR 44.081 -> 44.250 (+0.169)
+  2 tones        D0=5 gauss PSNR 30.416 -> 30.459 (+0.043) | detail-PSNR 39.876 -> 40.220 (+0.344)
